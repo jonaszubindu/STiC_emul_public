@@ -1,0 +1,25 @@
+#!/bin/bash
+# Run on the cluster in the directory with runs.txt: compares the copied files
+# with checksums.txt, links the files all runs share, and lists what is missing.
+# Changes no existing file and submits nothing.
+cd "$(dirname "$0")" || exit 1
+SHARED="@SHARED_FILES@"      # Atoms, Molecules, Atmos, *.input, ...
+LINKS="Atmos Atoms Molecules atoms.input molecules.input keyword.input kurucz.input coupled_input.cfg"
+mkdir -p logs
+bad=0
+# guess model and data must have arrived unchanged; finished runs are fine too
+sha256sum -c --quiet checksums.txt || bad=1
+while read -r r; do
+    [ -n "$r" ] || continue
+    mkdir -p "$r/scratch"
+    for x in $LINKS; do [ -e "$r/$x" ] || ln -s "$SHARED/$x" "$r/$x"; done
+    miss=""
+    for x in $LINKS input.cfg guess_emul.nc \
+             $(awk -F, '/^[ \t]*region/{gsub(/[ \t]/,""); print $6; print $7}' "$r/input.cfg" | grep '\.nc$'); do
+        [ -e "$r/$x" ] || miss="$miss $x"
+    done
+    done_=$(ls "$r"/atm_01_*.nc 2>/dev/null | wc -l)
+    echo "$r: $(grep -c '^[ 	]*region' "$r/input.cfg") regions, missing:${miss:- nothing}, finished: $done_"
+    [ -z "$miss" ] || bad=1
+done < runs.txt
+[ $bad = 0 ] && echo "all runs are ready" || { echo "NOT ready, see above"; exit 1; }

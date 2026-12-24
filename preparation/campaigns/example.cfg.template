@@ -1,0 +1,38 @@
+# Example of an input.cfg template. preparation.make_runs replaces the words
+# between @ signs below. The numbers are placeholders: choose the nodes and the
+# regularization for your data, and add the settings that your version of
+# coupled STiC needs (e.g. the spatial regularization).
+
+input_model = guess_emul.nc
+output_atmos = atm_01_@TAG@.nc
+output_profiles = stk_01_@TAG@.nc
+
+abundance_file = Atoms/abundance.input
+atmosphere_type = rh
+mu = @MU@
+mode = 5
+
+@REGIONS@
+
+depth_interpolation = 0
+depth_model = 0
+depth_t = 0
+recompute_hydro = 1
+
+max_inv_iter = 20
+chi2_threshold = 1e-6
+centered_derivatives = 0
+marquardt_damping = 1.0
+svd_thres = 1.0e-14
+
+# number of equidistant nodes, or their positions in log tau
+nodes_temp = 8
+nodes_vlos = 5
+nodes_vturb = 3
+nodes_blong = 3
+nodes_bhor = 2
+nodes_azi = 1
+
+regularize = 1.0
+regularization_type = 1, 1, 1, 1, 1, 1, 0
+regularization_weights = 1, 1, 1, 1, 1, 1, 0

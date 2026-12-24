@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stic-emul"
+version = "0.1.0"
+description = "NN emulator for spatially coupled STiC inversions"
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.9"
+dependencies = [
+    "numpy",
+    "scipy",
+    "netCDF4",
+]
+
+[project.optional-dependencies]
+train = ["torch"]
+prepare = ["pyyaml", "astropy", "matplotlib"]
+explorer = ["flask", "pillow", "pyyaml", "astropy", "matplotlib"]
+
+[tool.setuptools]
+packages = ["emulator", "preparation", "explorer"]
+
+[tool.setuptools.package-data]
+preparation = ["campaigns/*"]
+explorer = ["page.html"]

@@ -1,0 +1,140 @@
+# Example campaign: all names, positions and factors are made up. Copy this file,
+# fill in your own observation; git ignores every other file in this folder.
+# CHROMIS Ca II K + CRISP 6302 and 8542, three observations of one region.
+# Paths are relative to data_root / raw_root of site.yaml. Two observations with
+# the same file name are taken to share that file, so give others different names.
+name: example
+mu: 0.9
+reference_file: "3950"      # its pixels are the model pixels of the inversion
+clock: "8542"               # frame numbers are scans of this line
+
+# ---- what was observed ---------------------------------------------------- #
+observations:
+  "0800":
+    files:
+      "3950": 0800/nb_3950_0800.fits
+      "4846": 0800/nb_4846_0800.fits
+      "6302": 0800/nb_6302_0800_stokes_RESAMPLED.fits
+      "8542": 0800/nb_8542_0800_stokes_RESAMPLED.fits
+    times:                  # files that still have the time table
+      "6302": 0800/wb_6302_0800.fits
+      "8542": 0800/wb_8542_0800.fits
+
+  "0810":                   # no 6302
+    same_pixels_as: "0800"  # the Ca II K file of 0800 continues through 0810
+    files:
+      "3950": 0800/nb_3950_0800.fits
+      "4846": 0800/nb_4846_0800.fits
+      "8542": 0810/nb_8542_0810_stokes_RESAMPLED.fits
+    times:
+      "8542": 0810/wb_8542_0810.fits
+    points:                 # more wavelengths; without the first two the grid is that of 0800
+      "8542": [2, 19]
+
+  "0900":
+    offset: [10, 200]       # pixel (y, x) here minus pixel in the 0800 file
+    files:
+      "3950": 0900/nb_3950_0900.fits
+      "6302": 0900/nb_6302_0900_stokes_RESAMPLED.fits
+      "8542": 0900/nb_8542_0900_stokes_RESAMPLED.fits
+    raw:
+      "6302": nb_6302_0900_stokes.fits
+      "8542": nb_8542_0900_stokes.fits
+    times:
+      "6302": nb_6302_0900_stokes.fits
+      "8542": nb_8542_0900_stokes.fits
+    use_frames: {"3950": 30}   # calibrate with the first 30 frames only
+    intensity_fixes:        # example: from frame 40 on this point is twice too bright
+      - {window: "3999", from_frame: 40, factor: 0.5}
+# optional per observation:  patch_position: {"6302": [y shift, x shift, scale, y0, x0]}
+# (position of the calibration patch; default: from the alignment)
+
+# ---- step 0: CRISP on its critical sampling ------------------------------- #
+resampling:
+  pixel: 0.044              # arcsec, original CRISP images
+  reference_pixel: 0.0355   # arcsec, Ca II K images
+  wavelength: {"6302": 6302.5, "8542": 8542.1}
+
+# ---- step 1: alignment to Ca II K ----------------------------------------- #
+alignment:
+  "6302":
+    wavelength: 6302.5
+    scale: 1.0              # correction of the nominal pixel ratio
+    rotation: 0.0           # rad
+    clips: [5, 4, 3, 2, 1]
+    tiles: [12, 16, 24, 48, 64]
+    area: [200, 2000, 200, 2000]        # y0, y1, x0, x1 in Ca II K pixels
+    start_shift: [0.0, 0.0]
+    reference: {file: "3950", point: 31}   # 4000 A with the 6302 continuum
+    image: {file: "6302", point: 0}
+  "8542":
+    wavelength: 8542.1
+    scale: 1.0
+    rotation: 0.0
+    clips: [4, 3, 2, 1]
+    tiles: [16, 24, 48, 64]
+    area: [200, 2000, 200, 2000]
+    start_shift: [0.0, 0.0]
+    reference: {file: "3950", point: 0}    # wing with wing
+    image: {file: "8542", point: 0}
+
+# ---- step 2: calibration -------------------------------------------------- #
+calibration:
+  reference: {observation: "0800", frames: {"3950": 10, "4846": 10, "6302": 10, "8542": 10}}
+  polynomial: 2             # degree of the drift curve
+  patch: {y: [600, 1600], x: [600, 1600], step: 4}     # seen in all observations
+  quiet: {point: 31, core_point: 15, every: 8, smooth: 15, threshold: 0.93}
+  lines:                    # anchor: factor at the reference frame, or "atlas"
+    CaK:     {file: "3950", points: [0, 2, 29, 30], anchor: atlas}
+    "4000":  {file: "3950", points: [31], anchor: atlas}
+    "6302":  {file: "6302", points: [0, 1], anchor: 1.0}
+    "8542":  {file: "8542", points: [1, 13], points_by_observation: {"0810": [3, 15]}, anchor: 1.0}
+    Hbeta:   {file: "4846", points: [0, 1, 19, 20], anchor: atlas}
+
+# ---- step 3: data to invert ----------------------------------------------- #
+# y0, y1, x0, x1 in Ca II K pixels. Without an entry for 0900 the offset is used.
+boxes:
+  box1: {"0800": [1000, 1200, 1100, 1300], "0900": [1012, 1212, 1301, 1501]}
+  box2: {"0800": [700, 900, 800, 1000]}
+
+# noise: noise of Stokes I in erg/s/cm2/Hz/sr, or noise_fraction of the mean
+# intensity; stokes_weights divide it for I, Q, U, V. skip: wavelengths not fitted.
+windows:
+  "3934":
+    {label: "Ca II K", file: "3950", instrument: chromis, points: [0, 31], step: 0.0325, factor: CaK,
+     noise_fraction: 0.01, stokes_weights: [1, 1, 1, 1]}
+  "3999":
+    {label: "4000 Å continuum", file: "3950", instrument: chromis, points: [31, 32], step: 0.0325, factor: "4000",
+     noise_fraction: 0.01, stokes_weights: [1, 1, 1, 1]}
+  "6302":
+    {label: "Fe I 6302", file: "6302", instrument: crisp, step: 0.02, factor: "6302",
+     noise_fraction: 0.01, stokes_weights: [1, 3, 3, 3], skip: [6302.7]}
+  "8542":
+    {label: "Ca II 8542", file: "8542", instrument: crisp, step: 0.05, factor: "8542",
+     noise_fraction: 0.01, stokes_weights: [1, 3, 3, 3]}
+  "4846":                   # H-beta: prepared, not fitted
+    {label: "H-beta", file: "4846", instrument: chromis, step: 0.05, factor: Hbeta, fit: false,
+     noise_fraction: 0.01, stokes_weights: [1, 1, 1, 1],
+     pixel_shift: [[0, -4.0, -20.0], [40, -6.0, -22.0]]}     # frame, y, x
+
+starting_model:
+  log_tau: [-8.0, 1.0, 0.1]
+  temperature: {log_tau: [-8.0, -6.0, -4.0, -2.0, 0.8], K: [40000, 8000, 4500, 5000, 7000]}
+  pgas: 1.0
+  vturb: 1.0e+5
+  vlos: 0.0
+  blong: 100.0
+  bhor: 100.0
+  azimuth_deg: 90.0
+
+# ---- step 4: guess models ------------------------------------------------- #
+networks:                   # one per set of fitted windows
+  full: {windows: ["3934", "3999", "6302", "8542"]}
+  no6302: {windows: ["3934", "3999", "8542"]}
+
+# ---- step 5: runs --------------------------------------------------------- #
+run:
+  template: example.cfg.template
+  pgas_top: 1.0             # gas pressure at the top of the guess models
+  changes:                  # fewer field nodes without 6302
+    "0810": {nodes_blong: 2, nodes_bhor: 1}

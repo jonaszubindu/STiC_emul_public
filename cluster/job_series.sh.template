@@ -1,0 +1,55 @@
+#!/bin/bash
+#SBATCH --partition=@PARTITION@
+#SBATCH --job-name=cstic_series
+#SBATCH --time=@TIME@
+#SBATCH --nodes=@NODES@
+#SBATCH --ntasks=@NTASKS@
+#SBATCH --cpus-per-task=1
+#SBATCH --mem=0
+#SBATCH --output=logs/jout_%A_%a.out
+#
+# Coupled STiC runs, one array task per line of runs.txt
+# (task 1 = line 1). Submit from the directory that holds this file:
+#   sbatch --array=1-18%3 job_series.sh     lines 1 to 18, 3 at a time
+#   sbatch --array=1,2 job_series.sh        only lines 1 and 2
+
+set -eo pipefail
+cd "$SLURM_SUBMIT_DIR"
+RUN=$(sed -n "${SLURM_ARRAY_TASK_ID}p" runs.txt | awk '{print $1}')
+[[ -n "$RUN" && -d "$RUN" ]] || { echo "ERROR: no run directory for line ${SLURM_ARRAY_TASK_ID} of runs.txt"; exit 1; }
+cd "$RUN"
+echo "Job ${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}: $RUN on $SLURM_JOB_NODELIST, start $(date)"
+
+@ACTIVATE@
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+set -u
+ulimit -n 65535
+STIC_EXECUTABLE="@STIC_BINARY@"
+[[ -x "$STIC_EXECUTABLE" ]] || { echo "ERROR: $STIC_EXECUTABLE is missing"; exit 1; }
+
+cfgval() {
+    awk -v k="$1" '{ sub(/#.*/, "") }
+        $0 ~ "^[ \t]*" k "[ \t]*=" { sub(/^[^=]*=[ \t]*/, ""); sub(/[ \t]+$/, ""); v = $0 }
+        END { print v }' input.cfg
+}
+INPUT_MODEL=$(cfgval input_model); OUTPUT_ATMOS=$(cfgval output_atmos); OUTPUT_PROFILES=$(cfgval output_profiles)
+RUN_TAG=${OUTPUT_ATMOS#atm_}; RUN_TAG=${RUN_TAG%.nc}
+echo "input_model = $INPUT_MODEL, output_atmos = $OUTPUT_ATMOS"
+for f in "$INPUT_MODEL" Atoms Molecules Atmos atoms.input molecules.input keyword.input kurucz.input; do
+    [[ -e "$f" ]] || { echo "ERROR: $f is missing in $PWD"; exit 1; }
+done
+# never overwrite a result
+for f in "$OUTPUT_ATMOS" "$OUTPUT_PROFILES" "out_$RUN_TAG"; do
+    [[ ! -e "$f" ]] || { echo "ERROR: $f exists already, nothing done"; exit 1; }
+done
+# out_ files left by a crashed run
+if compgen -G "out_*.nc" > /dev/null; then
+    n=1; while [[ -e "out_before_${RUN_TAG}_$n" ]]; do n=$((n + 1)); done
+    mkdir "out_before_${RUN_TAG}_$n"; mv -n out_*.nc "out_before_${RUN_TAG}_$n"/
+fi
+cp input.cfg "input_${RUN_TAG}.cfg"
+
+mpiexec --pmixmca psec native --use-hwthread-cpus --bind-to none -n "$SLURM_NTASKS" "$STIC_EXECUTABLE"
+
+mkdir "out_$RUN_TAG"; mv out_*.nc "out_$RUN_TAG"/
+echo "End $(date). Job completed successfully."

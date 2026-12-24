@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STiC_emul explorer</title>
+<style>
+:root { color-scheme: light; --ink: #191919; --ink2: #666; --line: #dcdcdc; --soft: #f4f4f4;
+  --accent: #257de0; --warn: #8a4b00; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 12px 16px 24px; background: #fff; color: var(--ink);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+h2 { font-size: 14px; margin: 0; font-weight: 600; }
+select, button, input { font: inherit; color: inherit; }
+select, button { height: 30px; padding: 0 10px; border: 1px solid #bbb; border-radius: 6px; background: #fff; }
+button { cursor: pointer; }
+button:hover { background: var(--soft); }
+button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
+button:disabled, select:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+.row label { display: inline-flex; gap: 6px; align-items: center; color: var(--ink2); }
+.row label select { color: var(--ink); }
+.group { display: inline-flex; gap: 4px; }
+#maps { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; margin-top: 10px; }
+@media (max-width: 900px) { #maps { grid-template-columns: minmax(0, 1fr); } }
+.head { min-height: 34px; margin-bottom: 6px; }
+.frame { position: relative; width: 100%; aspect-ratio: 1.12; background: #e9e9e9; border-radius: 4px; overflow: hidden; }
+.frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#sky { cursor: crosshair; }
+#map { cursor: pointer; }
+.hint { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--ink2);
+  padding: 20px; pointer-events: none; }
+.busy { position: absolute; top: 8px; right: 8px; background: #fffd; padding: 3px 9px; border-radius: 6px; }
+.busy[hidden], .hint[hidden] { display: none; }
+.slide { display: grid; grid-template-columns: 90px minmax(0, 1fr) 215px; gap: 10px; align-items: center; margin-top: 8px; }
+.slide input { width: 100%; margin: 0; accent-color: var(--accent); }
+.slide output { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#seeing { grid-column: 2; width: 100%; height: 22px; display: block; }
+.note { color: var(--ink2); min-height: 20px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.warn { color: var(--warn); }
+#bar { display: block; width: 100%; height: 34px; margin-top: 6px; }
+#chips { margin: 18px 0 8px; }
+.chip { height: 28px; border-radius: 14px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 12px; height: 12px; border-radius: 3px; }
+#plots { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px 16px; }
+#plots[hidden] { display: none; }
+#plots canvas { width: 100%; height: 210px; display: block; }
+</style>
+</head>
+<body>
+<div class="row">
+  <label>Observation <select id="obs"></select></label>
+  <label>Filter <select id="win"></select></label>
+  <span class="group" id="stokes" role="group" aria-label="Stokes parameter"></span>
+  <label><input type="checkbox" id="own"> Contrast of each image on its own</label>
+  <button id="fit">Whole image</button>
+</div>
+
+<div id="maps">
+  <section>
+    <div class="row head"><h2 id="skytitle">Observation</h2></div>
+    <div class="frame"><canvas id="sky"></canvas><div class="busy" id="skybusy">Loading…</div></div>
+    <div class="slide"><label for="time">Time</label><input type="range" id="time" min="0" max="0" value="0"><output id="timeout"></output>
+      <canvas id="seeing" hidden></canvas></div>
+    <div class="slide"><label for="wave">Wavelength</label><input type="range" id="wave" min="0" max="0" value="0"><output id="waveout"></output></div>
+    <div class="note" id="skynote">Drag: draw a box. Drag inside the box: move it. Wheel: zoom. Shift + drag: pan.</div>
+  </section>
+  <section>
+    <div class="row head"><span class="group" id="vars" role="group" aria-label="Map"></span>
+      <label><input type="checkbox" id="lock"> Keep colour scale</label></div>
+    <div class="frame"><canvas id="map"></canvas>
+      <div class="hint" id="maphint">Draw a box in the observation to infer its atmosphere</div>
+      <div class="busy" id="mapbusy" hidden>Inferring…</div></div>
+    <canvas id="bar"></canvas>
+    <div class="slide"><label for="tau">log τ₅₀₀</label><input type="range" id="tau" min="0" max="0" value="0"><output id="tauout"></output></div>
+    <div class="note" id="mapnote"></div>
+    <div class="note" id="checks"></div>
+  </section>
+</div>
+
+<div class="row" id="chips"></div>
+<div id="plots" hidden></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+const DEEP = 1.0;                       // no slider positions below this log tau
+const client = Math.random().toString(36).slice(2);
+const S = { setup: null, info: null, i: 0, win: null, point: {}, stokes: 0, view: null, box: null, drag: null,
+            res: null, seq: 0, cubes: {}, v: 'temp', d: 0, range: {}, pixels: [], data: {}, hover: null };
+
+// ---- small helpers ------------------------------------------------------- //
+async function get(url, kind = 'json', opt) {
+  const r = await fetch(url, opt);
+  if (r.status === 204) return null;
+  if (!r.ok) {
+    let m = 'The server answered with an error (' + r.status + ')';
+    try { m = (await r.json()).error || m; } catch (e) { /* no text */ }
+    throw new Error(m);
+  }
+  if (kind === 'image') {
+    const g = r.headers.get('X-Region').split(',').map(Number);
+    return { img: await createImageBitmap(await r.blob()), region: g };
+  }
+  return kind === 'raw' ? r.arrayBuffer() : r.json();
+}
+// only the newest request counts; at most one is under way
+function latest(fn) {
+  let busy = false, next = null;
+  return async function run(...a) {
+    if (busy) { next = a; return; }
+    busy = true;
+    try { await fn(...a); } finally {
+      busy = false;
+      if (next) { const n = next; next = null; run(...n); }
+    }
+  };
+}
+function later(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+function prepare(c) {
+  const k = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * k) || c.height !== Math.round(h * k)) { c.width = Math.round(w * k); c.height = Math.round(h * k); }
+  const g = c.getContext('2d');
+  g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h);
+  return [g, w, h];
+}
+const win = () => S.info.windows.find(w => w.id === S.win);
+const variable = id => S.setup.variables.find(v => v.id === id);
+const say = (id, text, warn) => { $(id).textContent = text; $(id).classList.toggle('warn', !!warn); };
+const show = x => { const a = Math.abs(x); return x.toFixed(a >= 100 ? 0 : a >= 10 ? 1 : 2); };
+
+// ---- observation --------------------------------------------------------- //
+let base = null, detail = null;         // whole field coarse, visible part sharp
+const imageKey = () => [$('obs').value, S.win, S.point[S.win], S.stokes, S.i, $('own').checked].join('|');
+const imageUrl = (region, step) => '/api/image?' + new URLSearchParams({ obs: $('obs').value, window: S.win,
+  point: S.point[S.win], stokes: S.stokes, i: S.i, own: $('own').checked ? 1 : 0, region: region.join(','), step });
+let failed = null;
+const loadBase = latest(async () => {
+  const key = imageKey();
+  if (base && base.key === key) return;
+  try {
+    const r = await get(imageUrl([0, S.info.shape[0], 0, S.info.shape[1]], 3), 'image');
+    if (key !== imageKey()) return;
+    base = { key, ...(r || {}) }; failed = null;
+  } catch (e) { failed = e.message; say('skynote', e.message, true); }
+  $('skybusy').hidden = true;
+  drawSky(); drawMap();
+});
+const loadDetail = latest(async () => {
+  const v = S.view, k = window.devicePixelRatio || 1;
+  if (!v || v.z * k < 0.45 || !base || !base.img) return;
+  const [w, h] = [$('sky').clientWidth / v.z, $('sky').clientHeight / v.z], p = 0.2;
+  let r = [v.y - p * h, v.y + (1 + p) * h, v.x - p * w, v.x + (1 + p) * w];
+  r = [Math.max(0, r[0]), Math.min(S.info.shape[0], r[1]), Math.max(0, r[2]), Math.min(S.info.shape[1], r[3])].map(Math.round);
+  if (r[1] - r[0] < 4 || r[3] - r[2] < 4) return;
+  const key = imageKey(), step = v.z * k < 0.75 ? 2 : 1, g = detail && detail.region;
+  if (g && detail.key === key && detail.step <= step && g[0] <= Math.max(0, v.y) && g[2] <= Math.max(0, v.x) &&
+      g[1] >= Math.min(S.info.shape[0], v.y + h) - 2 && g[3] >= Math.min(S.info.shape[1], v.x + w) - 2) return;
+  try {
+    const q = await get(imageUrl(r, step), 'image');
+    if (q && key === imageKey()) { detail = { key, step, ...q }; drawSky(); }
+  } catch (e) { say('skynote', e.message, true); }
+});
+const detailSoon = later(loadDetail, 160);
+function refreshSky() { loadBase().then(detailSoon); drawLabels(); }
+
+const toX = x => (x - S.view.x) * S.view.z, toY = y => $('sky').clientHeight - (y - S.view.y) * S.view.z;
+function wholeView() {
+  const [ny, nx] = S.info.shape, w = $('sky').clientWidth, h = $('sky').clientHeight, z = Math.min(w / nx, h / ny);
+  S.view = { z, x: (nx - w / z) / 2, y: (ny - h / z) / 2 };
+}
+function put(g, im) {
+  const r = im.region;
+  g.drawImage(im.img, toX(r[2]), toY(r[1]), (r[3] - r[2]) * S.view.z, (r[1] - r[0]) * S.view.z);
+}
+function drawSky() {
+  if (!S.info || !S.view) return;
+  const [g, w, h] = prepare($('sky')), key = imageKey();
+  g.imageSmoothingEnabled = S.view.z < 3;
+  if (base && base.img) put(g, base);
+  if (detail && detail.key === key && base && base.key === key) put(g, detail);
+  if (base && base.key === key && !base.img) {
+    g.fillStyle = '#666'; g.textAlign = 'center'; g.font = '14px system-ui';
+    g.fillText('No scan of this line at this time', w / 2, h / 2);
+  }
+  const a = S.info.area;
+  g.setLineDash([5, 5]); g.strokeStyle = '#fffb'; g.lineWidth = 1;
+  g.strokeRect(toX(a[2]), toY(a[1]), (a[3] - a[2]) * S.view.z, (a[1] - a[0]) * S.view.z);
+  g.setLineDash([]);
+  const b = S.box;
+  if (b) {
+    for (const [c, l] of [['#000', 4], ['#ffb000', 2]]) {
+      g.strokeStyle = c; g.lineWidth = l;
+      g.strokeRect(toX(b[2]), toY(b[1]), (b[3] - b[2]) * S.view.z, (b[1] - b[0]) * S.view.z);
+    }
+  }
+  for (const p of S.pixels) marker(g, toX(p.x + .5), toY(p.y + .5), Math.max(3, S.view.z / 2), p, false);
+}
+function marker(g, x, y, r, p, name) {
+  g.lineWidth = 4; g.strokeStyle = '#fff'; g.strokeRect(x - r, y - r, 2 * r, 2 * r);
+  g.lineWidth = 2; g.strokeStyle = COLORS[p.slot]; g.strokeRect(x - r, y - r, 2 * r, 2 * r);
+  if (!name) return;
+  g.font = '600 12px system-ui'; g.textAlign = 'left';
+  g.lineWidth = 3; g.strokeStyle = '#fff'; g.strokeText(p.slot + 1, x + r + 4, y + 4);
+  g.fillStyle = '#191919'; g.fillText(p.slot + 1, x + r + 4, y + 4);
+}
+function drawLabels() {
+  const w = win(), f = S.info.frames[S.i], k = S.point[S.win];
+  $('skytitle').textContent = w.label + ', ' + f.time + ' UT';
+  $('timeout').textContent = f.time.slice(0, 8) + (f.scan === null ? ', image only' : ', scan ' + f.scan) +
+    (f.seeing != null ? ', seeing ' + Math.round(f.seeing) + ' %' : '');
+  const l = w.wav[k];
+  $('waveout').textContent = l.toFixed(3) + ' Å';
+  $('wave').max = w.wav.length - 1; $('wave').value = k; $('wave').disabled = w.wav.length < 2;
+  drawSeeing();
+}
+function drawSeeing() {
+  const f = S.info.frames, c = $('seeing'), v = f.map(q => q.seeing).filter(q => q != null);
+  c.hidden = !v.length;
+  if (c.hidden) return;
+  const [g, w, h] = prepare(c), lo = Math.min(...v) * .9, hi = Math.max(...v), n = f.length, pad = 8, s = (w - 2 * pad) / Math.max(1, n - 1);
+  f.forEach((q, i) => {
+    if (q.seeing == null) return;
+    const t = 3 + (h - 3) * (q.seeing - lo) / (hi - lo);
+    g.fillStyle = i === S.i ? '#191919' : '#b5b5b5';
+    g.fillRect(pad + i * s - Math.max(1, s / 2 - 1), h - t, Math.max(2, s - 2), t);
+  });
+}
+
+// drawing, moving, panning
+const sky = $('sky');
+const where = (c, e) => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+const inBox = (y, x, b) => b && y >= b[0] && y < b[1] && x >= b[2] && x < b[3];
+const skyAt = e => { const [px, py] = where(sky, e); return [S.view.y + (sky.clientHeight - py) / S.view.z, S.view.x + px / S.view.z]; };
+sky.addEventListener('pointerdown', e => {
+  if (!S.view || e.button > 1) return;
+  sky.setPointerCapture(e.pointerId);
+  const [y, x] = skyAt(e);
+  S.drag = { how: e.shiftKey || e.button === 1 ? 'pan' : inBox(y, x, S.box) ? 'move' : 'new', y, x, at: where(sky, e),
+             box: S.box && [...S.box], view: { ...S.view }, moved: false };
+});
+sky.addEventListener('pointermove', e => {
+  if (!S.view) return;
+  const [y, x] = skyAt(e), d = S.drag;
+  if (!d) { sky.style.cursor = e.shiftKey ? 'grab' : inBox(y, x, S.box) ? 'move' : 'crosshair'; return; }
+  const p = where(sky, e);
+  if (!d.moved && Math.hypot(p[0] - d.at[0], p[1] - d.at[1]) < 4) return;
+  d.moved = true;
+  if (d.how === 'pan') {
+    S.view.x = d.view.x - (p[0] - d.at[0]) / S.view.z; S.view.y = d.view.y + (p[1] - d.at[1]) / S.view.z; detailSoon();
+  } else if (d.how === 'move') {
+    const a = S.info.area, dy = Math.round(Math.max(a[0] - d.box[0], Math.min(a[1] - d.box[1], y - d.y))),
+      dx = Math.round(Math.max(a[2] - d.box[2], Math.min(a[3] - d.box[3], x - d.x)));
+    S.box = [d.box[0] + dy, d.box[1] + dy, d.box[2] + dx, d.box[3] + dx];
+  } else {
+    S.box = [Math.min(y, d.y), Math.max(y, d.y), Math.min(x, d.x), Math.max(x, d.x)].map(Math.round);
+    say('skynote', (S.box[3] - S.box[2]) + ' × ' + (S.box[1] - S.box[0]) + ' pixels');
+  }
+  drawSky();
+});
+sky.addEventListener('pointerup', e => {
+  const d = S.drag; S.drag = null;
+  if (!d) return;
+  if (!d.moved) {
+    const [y, x] = skyAt(e);
+    if (S.res && String(S.box) === String(S.res.box) && inBox(y, x, S.res.box)) toggle(Math.floor(y), Math.floor(x));
+  } else if (d.how !== 'pan') infer();
+});
+sky.addEventListener('pointercancel', () => { if (S.drag) S.box = S.drag.box; S.drag = null; drawSky(); });
+sky.addEventListener('wheel', e => {
+  if (!S.view) return;
+  e.preventDefault();
+  const [y, x] = skyAt(e), z = Math.max(0.05, Math.min(30, S.view.z * Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .002)))), [px, py] = where(sky, e);
+  S.view = { z, x: x - px / z, y: y - (sky.clientHeight - py) / z };
+  drawSky(); detailSoon();
+}, { passive: false });
+
+// ---- inference ----------------------------------------------------------- //
+async function infer() {
+  if (!S.box) return;
+  const seq = ++S.seq;
+  if (S.info.frames[S.i].scan === null) {
+    S.res = null; S.cubes = {}; S.data = {};
+    $('maphint').textContent = 'No CRISP scan at this time, nothing to infer'; $('maphint').hidden = false;
+    $('mapbusy').hidden = true; say('checks', ''); drawMap(); drawChips(); drawPlots(); return;
+  }
+  $('mapbusy').hidden = false;
+  old(S.res && String(S.res.box) !== String(S.box));
+  try {
+    const r = await get('/api/infer', 'json', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ obs: $('obs').value, i: S.i, box: S.box, client, seq }) });
+    if (seq !== S.seq || r.stale) return;
+    const before = S.res && S.res.depth[S.d];
+    const cubes = {}, v = S.v === 'obs' ? 'temp' : S.v;
+    cubes[v] = await cube(r, v);
+    if (seq !== S.seq) return;
+    S.res = r; S.cubes = cubes; S.data = {}; S.box = [...r.box];
+    const last = r.depth.filter(t => t <= DEEP).length - 1;
+    $('tau').max = last;
+    const want = before ?? -1;
+    S.d = r.depth.slice(0, last + 1).reduce((b, t, j) => Math.abs(t - want) < Math.abs(r.depth[b] - want) ? j : b, 0);
+    $('tau').value = S.d;
+    S.pixels = S.pixels.filter(p => inBox(p.y, p.x, r.box));
+    $('maphint').hidden = true;
+    const bad = r.checks.filter(c => c.warn), t = [];
+    if (r.missing > 0) t.push((100 * r.missing).toFixed(1) + ' % of the pixels have no data');
+    if (bad.length) t.push('Unlike the training data, be careful: ' + bad.map(c => c.label + ' (level ' + (c.shift > 0 ? '+' : '') +
+      c.shift.toFixed(1) + ' σ, ' + (100 * c.outside).toFixed(0) + ' % of pixels outside)').join(', '));
+    say('checks', t.join('. '), true);
+    say('skynote', `Box y ${r.box[0]}–${r.box[1]}, x ${r.box[2]}–${r.box[3]} (${r.box[1] - r.box[0]} × ${r.box[3] - r.box[2]} pixels), inferred in ${(r.seconds[0] + r.seconds[1]).toFixed(1)} s`);
+    drawSky(); drawMap(); loadPixels();
+    $('mapbusy').hidden = true; old(false); // the other maps follow quietly
+    for (const q of S.setup.variables) {
+      if (S.res !== r) return;
+      if (!cubes[q.id]) { cubes[q.id] = await cube(r, q.id); if (S.v === q.id) drawMap(); }
+    }
+  } catch (e) {
+    if (seq === S.seq) { say('skynote', e.message, true); if (S.res) S.box = [...S.res.box]; drawSky(); }
+  } finally { if (seq === S.seq) { $('mapbusy').hidden = true; old(false); } }
+}
+// the map still shows another box: fade it and take no clicks
+function old(yes) { for (const c of ['map', 'plots']) { $(c).style.opacity = yes ? .4 : ''; $(c).style.pointerEvents = yes ? 'none' : ''; } }
+const inferSoon = later(infer, 250);
+async function cube(r, v) {
+  const b = await get('/api/map?id=' + r.id + '&var=' + v, 'raw'), n = r.depth.length, f = new Float32Array(b, 0, 4 * n);
+  return { lo: f.subarray(0, n), hi: f.subarray(n, 2 * n), p1: f.subarray(2 * n, 3 * n), p99: f.subarray(3 * n), u: new Uint8Array(b, 16 * n) };
+}
+function limits(v, c) {
+  if ($('lock').checked && S.range[v]) return S.range[v];
+  let a = c.p1[S.d], b = c.p99[S.d];
+  if (variable(v).signed) { b = Math.max(Math.abs(a), Math.abs(b)); a = -b; }
+  if (v === 'azi') { a = 0; b = 180; }
+  if (b <= a) b = a + 1;
+  return S.range[v] = [a, b];
+}
+const off = document.createElement('canvas');
+let mapPlace = null;
+function drawMap() {
+  const [g, W, H] = prepare($('map')), r = S.res;
+  mapPlace = null;
+  prepare($('bar'));
+  $('tau').disabled = !r || S.v === 'obs';
+  $('tauout').textContent = r ? r.depth[S.d].toFixed(2) : '';
+  if (!r) return;
+  const ny = r.box[1] - r.box[0], nx = r.box[3] - r.box[2], z = Math.min(W / nx, H / ny), x0 = (W - nx * z) / 2, y0 = (H - ny * z) / 2;
+  mapPlace = { z, x0, y0, ny, nx };
+  g.imageSmoothingEnabled = false;
+  if (S.v === 'obs') {
+    if (!boxImage || boxImage.key !== boxKey()) { loadBoxImage(); } else if (boxImage.img) g.drawImage(boxImage.img, x0, y0, nx * z, ny * z);
+  } else {
+    const c = S.cubes[S.v];
+    if (!c) return;
+    const lut = S.setup.luts[variable(S.v).lut], [a, b] = limits(S.v, c), lo = c.lo[S.d], s = (c.hi[S.d] - lo) / 255;
+    off.width = nx; off.height = ny;
+    const o = off.getContext('2d'), im = o.createImageData(nx, ny), n = nx * ny, t = new Uint8Array(768);
+    for (let q = 0; q < 256; q++) {
+      const k = 3 * Math.max(0, Math.min(255, Math.round((lo + s * q - a) / (b - a) * 255)));
+      t.set([lut[k], lut[k + 1], lut[k + 2]], 3 * q);
+    }
+    for (let y = 0; y < ny; y++) for (let x = 0, p = 4 * nx * (ny - 1 - y), k = n * S.d + y * nx; x < nx; x++, p += 4, k++) {
+      const q = 3 * c.u[k];
+      im.data[p] = t[q]; im.data[p + 1] = t[q + 1]; im.data[p + 2] = t[q + 2]; im.data[p + 3] = 255;
+    }
+    o.putImageData(im, 0, 0);
+    g.drawImage(off, x0, y0, nx * z, ny * z);
+    drawBar(lut, a, b);
+  }
+  for (const p of S.pixels) marker(g, x0 + (p.x - r.box[2] + .5) * z, y0 + (r.box[1] - p.y - .5) * z, Math.max(4, z / 2), p, true);
+}
+function drawBar(lut, a, b) {
+  const [g, w] = prepare($('bar')), v = variable(S.v), l = Math.min(420, w - 90), x = (w - l) / 2;
+  for (let i = 0; i < l; i++) { const k = 3 * Math.floor(i / l * 256); g.fillStyle = `rgb(${lut[k]},${lut[k + 1]},${lut[k + 2]})`; g.fillRect(x + i, 2, 1.5, 10); }
+  g.strokeStyle = '#999'; g.lineWidth = 1; g.strokeRect(x - .5, 1.5, l + 1, 11);
+  g.fillStyle = '#191919'; g.font = '12px system-ui'; g.textAlign = 'center';
+  g.fillText(show(a), x, 27); g.fillText(show((a + b) / 2), x + l / 2, 27);
+  g.fillText(show(b) + ' ' + v.unit, x + l, 27);
+}
+let boxImage = null;
+const boxKey = () => imageKey() + '|' + S.res.box;
+const loadBoxImage = latest(async () => {
+  if (!S.res || S.v !== 'obs') return;
+  const key = boxKey();
+  try {
+    const q = await get(imageUrl(S.res.box, 1), 'image');
+    boxImage = { key, ...(q || {}) };
+    if (S.res && key === boxKey()) drawMap();
+  } catch (e) { say('mapnote', e.message, true); }
+});
+function mapPixel(e) {
+  const m = mapPlace;
+  if (!m) return null;
+  const [px, py] = where($('map'), e), x = Math.floor((px - m.x0) / m.z), y = m.ny - 1 - Math.floor((py - m.y0) / m.z);
+  return x < 0 || y < 0 || x >= m.nx || y >= m.ny ? null : [y, x];
+}
+$('map').addEventListener('click', e => { const p = mapPixel(e); if (p) toggle(p[0] + S.res.box[0], p[1] + S.res.box[2]); });
+$('map').addEventListener('pointerleave', () => say('mapnote', ''));
+$('map').addEventListener('pointermove', e => {
+  const p = mapPixel(e);
+  if (!p) return say('mapnote', '');
+  let t = `Pixel y ${p[0] + S.res.box[0]}, x ${p[1] + S.res.box[2]}`;
+  const c = S.cubes[S.v];
+  if (c) {
+    const v = variable(S.v), q = c.u[(S.d * mapPlace.ny + p[0]) * mapPlace.nx + p[1]];
+    t += `: ${v.name} = ${show(c.lo[S.d] + (c.hi[S.d] - c.lo[S.d]) * q / 255)} ${v.unit}`;
+  }
+  say('mapnote', t);
+});
+
+// ---- selected pixels ----------------------------------------------------- //
+function toggle(y, x) {
+  const k = S.pixels.findIndex(p => p.y === y && p.x === x);
+  if (k >= 0) S.pixels.splice(k, 1);
+  else {
+    const slot = COLORS.findIndex((_, i) => !S.pixels.some(p => p.slot === i));
+    if (slot < 0) return say('mapnote', 'Eight pixels are selected already. Remove one first.', true);
+    S.pixels.push({ y, x, slot });
+  }
+  drawSky(); drawMap(); loadPixels();
+}
+async function loadPixels() {
+  const r = S.res;
+  drawChips(); drawPlots();
+  if (!r) return;
+  await Promise.all(S.pixels.filter(p => !S.data[p.y + ',' + p.x]).map(async p => {
+    try {
+      const d = await get(`/api/pixel?id=${r.id}&y=${p.y}&x=${p.x}`);
+      if (S.res === r) S.data[p.y + ',' + p.x] = d;
+    } catch (e) { say('mapnote', e.message, true); }
+  }));
+  if (S.res === r) drawPlots();
+}
+function drawChips() {
+  const c = $('chips');
+  c.replaceChildren();
+  if (!S.pixels.length) { if (S.res) c.append(Object.assign(document.createElement('span'), { className: 'note', textContent: 'Click pixels in the map to compare their atmospheres (up to eight).' })); return; }
+  for (const p of S.pixels) {
+    const b = document.createElement('button'), d = document.createElement('span');
+    b.className = 'chip'; b.title = 'Remove this pixel'; d.className = 'dot'; d.style.background = COLORS[p.slot];
+    b.append(d, `${p.slot + 1}: y ${p.y}, x ${p.x}  ×`); b.onclick = () => toggle(p.y, p.x);
+    c.append(b);
+  }
+  const all = document.createElement('button'), csv = document.createElement('button');
+  all.textContent = 'Remove all'; all.onclick = () => { S.pixels = []; drawSky(); drawMap(); loadPixels(); };
+  csv.textContent = 'Save as CSV'; csv.onclick = save;
+  csv.disabled = !S.res;
+  c.append(all, csv);
+}
+function save() {
+  const v = S.setup.variables, out = [['y', 'x', 'log_tau', ...v.flatMap(q => [`${q.id}_${q.unit}`, `spread_${q.id}`])].join(',')];
+  for (const p of S.pixels) {
+    const d = S.data[p.y + ',' + p.x];
+    if (d) S.res.depth.forEach((t, k) => out.push([p.y, p.x, t, ...v.flatMap(q => [d.model[q.id][k], d.std[q.id][k]])].join(',')));
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([out.join('\n') + '\n'], { type: 'text/csv' }));
+  a.download = `atmospheres_${$('obs').value.replace('/', '_')}_scan${S.info.frames[S.i].scan}.csv`;
+  a.click(); URL.revokeObjectURL(a.href);
+}
+
+// ---- plots --------------------------------------------------------------- //
+const panels = [];
+function buildPlots() {
+  const make = (kind, id) => {
+    const c = document.createElement('canvas'), p = { c, kind, id };
+    c.setAttribute('role', 'img');
+    c.addEventListener('pointermove', e => { const q = p.scale; if (!q) return; S.hover = { kind, x: q.inv(where(c, e)[0]) }; drawPlots(); });
+    c.addEventListener('pointerleave', () => { S.hover = null; drawPlots(); });
+    if (kind === 'model') {
+      c.title = 'Click: show the map at this height'; c.style.cursor = 'pointer';
+      c.addEventListener('click', e => {
+        if (!p.scale || !S.res) return;
+        const x = p.scale.inv(where(c, e)[0]), n = +$('tau').max;
+        S.d = S.res.depth.slice(0, n + 1).reduce((b, t, j) => Math.abs(t - x) < Math.abs(S.res.depth[b] - x) ? j : b, 0);
+        $('tau').value = S.d; drawMap(); drawPlots();
+      });
+    }
+    $('plots').append(c); panels.push(p);
+  };
+  for (const v of S.setup.variables) make('model', v.id);
+  for (let s = 0; s < 4; s++) make('spectrum', s);
+}
+function drawPlots() {
+  const have = S.res && S.pixels.length > 0;
+  $('plots').hidden = !have;
+  if (!have) return;
+  const w = win(), sp = w.fitted ? w : S.info.windows.find(q => q.fitted);
+  for (const p of panels) {
+    const lines = [];
+    for (const q of S.pixels) {
+      const d = S.data[q.y + ',' + q.x];
+      if (!d) continue;
+      if (p.kind === 'model') {
+        const n = +$('tau').max + 1;
+        lines.push({ q, x: S.res.depth.slice(0, n), y: d.model[p.id].slice(0, n), e: d.std[p.id].slice(0, n) });
+      } else {
+        const s = d.spectra[sp.id];
+        if (s && s.stokes[p.id]) lines.push({ q, x: s.wav, y: s.stokes[p.id], dots: true });
+      }
+    }
+    p.c.hidden = p.kind === 'spectrum' && p.id >= sp.stokes;
+    p.c.style.display = p.c.hidden ? 'none' : '';
+    if (p.c.hidden) continue;
+    const v = p.kind === 'model' && variable(p.id);
+    plot(p, lines, v ? `${v.name} [${v.unit}]` : `${sp.label}: ${'IQUV'[p.id]} / continuum`, v ? 'log τ₅₀₀' : 'λ [Å]',
+      v ? S.res.depth[S.d] : (sp === w ? w.wav[S.point[S.win]] : null));
+  }
+}
+function ticks(a, b, n) {
+  const r = (b - a) / n, m = 10 ** Math.floor(Math.log10(r)), s = [1, 2, 5, 10].find(k => k * m >= r) * m, t = [];
+  for (let k = Math.ceil(a / s - 1e-9); k * s <= b + 1e-9 * s; k++) t.push(k * s);
+  return [t, Math.max(0, -Math.floor(Math.log10(s) + 1e-9))];
+}
+function plot(p, lines, title, xname, now) {
+  const [g, W, H] = prepare(p.c), L = 48, R = 20, T = 24, B = 34;
+  g.font = '600 13px system-ui'; g.fillStyle = '#191919'; g.textAlign = 'left'; g.fillText(title, L, 14);
+  p.scale = null; p.c.setAttribute('aria-label', title);
+  if (!lines.length) return;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const l of lines) l.x.forEach((x, k) => {
+    const e = l.e && p.id !== 'azi' ? l.e[k] : 0;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, l.y[k] - e); y1 = Math.max(y1, l.y[k] + e);
+  });
+  if (p.id === 'azi') { y0 = 0; y1 = 180; }
+  if (x1 <= x0) { x0 -= .5; x1 += .5; }
+  if (y1 <= y0) { const e = Math.abs(y0) * .05 || 1; y0 -= e; y1 += e; }
+  const pad = p.id === 'azi' ? 0 : (y1 - y0) * .05; y0 -= pad; y1 += pad;
+  const X = x => L + (x - x0) / (x1 - x0) * (W - L - R), Y = y => H - B - (y - y0) / (y1 - y0) * (H - T - B);
+  p.scale = { inv: q => x0 + (q - L) / (W - L - R) * (x1 - x0) };
+  g.font = '11px system-ui'; g.lineWidth = 1;
+  const [ty, dy] = ticks(y0, y1, 4), [tx, dx] = ticks(x0, x1, 5);
+  g.textAlign = 'right';
+  for (const t of ty) { g.strokeStyle = '#e6e6e6'; g.beginPath(); g.moveTo(L, Y(t)); g.lineTo(W - R, Y(t)); g.stroke(); g.fillStyle = '#666'; g.fillText(t.toFixed(dy), L - 6, Y(t) + 4); }
+  g.textAlign = 'center';
+  for (const t of tx) { g.strokeStyle = '#bbb'; g.beginPath(); g.moveTo(X(t), H - B); g.lineTo(X(t), H - B + 4); g.stroke(); g.fillText(t.toFixed(dx), X(t), H - B + 15); }
+  g.strokeStyle = '#bbb'; g.beginPath(); g.moveTo(L, H - B); g.lineTo(W - R, H - B); g.stroke();
+  g.fillText(xname, (L + W - R) / 2, H - 4);
+  if (now != null && now >= x0 && now <= x1) { g.strokeStyle = '#191919'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(now), T); g.lineTo(X(now), H - B); g.stroke(); g.setLineDash([]); }
+  for (const l of lines) {
+    const c = COLORS[l.q.slot];
+    if (l.e && p.id !== 'azi') {
+      g.fillStyle = c + '22'; g.beginPath();
+      l.x.forEach((x, k) => g.lineTo(X(x), Y(l.y[k] + l.e[k])));
+      for (let k = l.x.length - 1; k >= 0; k--) g.lineTo(X(l.x[k]), Y(l.y[k] - l.e[k]));
+      g.fill();
+    }
+    g.strokeStyle = c; g.fillStyle = c; g.lineWidth = 2; g.lineJoin = 'round';
+    if (p.id === 'azi') l.x.forEach((x, k) => { g.beginPath(); g.arc(X(x), Y(l.y[k]), 2, 0, 7); g.fill(); });
+    else {
+      g.beginPath(); l.x.forEach((x, k) => g.lineTo(X(x), Y(l.y[k]))); g.stroke();
+      if (l.dots) l.x.forEach((x, k) => { g.beginPath(); g.arc(X(x), Y(l.y[k]), l.x.length > 1 ? 2.5 : 5, 0, 7); g.fill(); });
+    }
+  }
+  if (lines.length > 1) {               // numbers at the right end, kept apart
+    const e = lines.map(l => [Y(l.y[l.y.length - 1]) + 4, l.q.slot + 1]).sort((a, b) => a[0] - b[0]);
+    for (let k = 1; k < e.length; k++) e[k][0] = Math.max(e[k][0], e[k - 1][0] + 11);
+    const over = Math.max(0, e[e.length - 1][0] - (H - B + 4));
+    g.fillStyle = '#191919'; g.textAlign = 'left';
+    for (const [y, n] of e) g.fillText(n, W - R + 6, y - over);
+  }
+  const h = S.hover;
+  if (!h || h.kind !== p.kind) return;
+  const near = l => l.x.reduce((b, t, j) => Math.abs(t - h.x) < Math.abs(l.x[b] - h.x) ? j : b, 0), k = near(lines[0]), x = X(lines[0].x[k]);
+  g.strokeStyle = '#999'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, T); g.lineTo(x, H - B); g.stroke();
+  const small = Math.max(...lines.map(l => Math.abs(l.y[k]))) < 0.1;
+  const text = [lines[0].x[k].toFixed(p.kind === 'model' ? 2 : 3), ...lines.map(l => `${l.q.slot + 1}: ${small ? l.y[k].toFixed(4) : show(l.y[k])}` + (l.e ? ` ± ${show(l.e[k])}` : ''))];
+  g.textAlign = 'left';
+  const tw = Math.max(...text.map(t => g.measureText(t).width)) + 26, th = 15 * text.length + 6, bx = x + tw + 10 > W ? x - tw - 8 : x + 8;
+  g.fillStyle = '#fffffff0'; g.strokeStyle = '#bbb'; g.fillRect(bx, T, tw, th); g.strokeRect(bx, T, tw, th);
+  text.forEach((t, j) => {
+    if (j) { g.fillStyle = COLORS[lines[j - 1].q.slot]; g.fillRect(bx + 7, T + 15 * j + 5, 8, 8); }
+    g.fillStyle = '#191919'; g.fillText(t, bx + (j ? 20 : 7), T + 15 * j + 14);
+  });
+}
+
+// ---- controls ------------------------------------------------------------ //
+function buttons(id, items, value, pick) {
+  $(id).replaceChildren(...items.map(([v, t]) => {
+    const b = document.createElement('button');
+    b.textContent = t; b.setAttribute('aria-pressed', v === value);
+    b.onclick = () => { for (const q of $(id).children) q.setAttribute('aria-pressed', q === b); pick(v); };
+    return b;
+  }));
+}
+function setWindow(w) {
+  S.win = w;
+  const q = win();
+  S.point[w] ??= q.wav.length > 1 && !q.crisp ? Math.floor(q.wav.length / 2) : 0;
+  if (S.stokes >= q.stokes) S.stokes = 0;
+  buttons('stokes', q.stokes > 1 ? [0, 1, 2, 3].map(s => [s, 'IQUV'[s]]) : [], S.stokes, s => { S.stokes = s; refreshSky(); drawMap(); });
+  refreshSky(); drawMap(); drawPlots();
+}
+async function openObservation() {
+  const name = $('obs').value;
+  S.seq++; S.res = null; S.box = null; S.pixels = []; S.cubes = {}; S.data = {}; S.point = {}; S.info = null; base = detail = boxImage = null;
+  $('skybusy').hidden = false; $('mapbusy').hidden = true; $('win').disabled = true;
+  $('maphint').textContent = 'Draw a box in the observation to infer its atmosphere'; $('maphint').hidden = false;
+  say('checks', ''); prepare($('sky')); drawMap(); drawChips(); drawPlots();
+  let info;
+  try { info = await get('/api/observation?obs=' + encodeURIComponent(name)); } catch (e) { $('skybusy').hidden = true; return say('skynote', e.message, true); }
+  if (name !== $('obs').value) return;
+  S.info = info;
+  const scans = info.frames.filter(f => f.scan !== null), best = Math.max(...scans.map(f => f.seeing ?? 0));
+  S.i = best > 0 ? info.frames.findIndex(f => f.seeing === best) : 0;
+  $('time').max = info.frames.length - 1; $('time').value = S.i;
+  $('win').replaceChildren(...info.windows.map(w => new Option(w.label, w.id))); $('win').disabled = false;
+  say('skynote', 'Drag: draw a box. Drag inside the box: move it. Wheel: zoom. Shift + drag: pan.');
+  wholeView(); setWindow(info.windows[0].id);
+}
+$('obs').onchange = openObservation;
+$('win').onchange = () => setWindow($('win').value);
+$('own').onchange = () => { refreshSky(); drawMap(); };
+$('fit').onclick = () => { if (S.info) { wholeView(); drawSky(); detailSoon(); } };
+$('time').oninput = () => { if (!S.info) return; S.i = +$('time').value; refreshSky(); if (S.box) inferSoon(); };
+$('wave').oninput = () => { if (!S.info) return; S.point[S.win] = +$('wave').value; refreshSky(); drawMap(); drawPlots(); };
+$('tau').oninput = () => { S.d = +$('tau').value; drawMap(); drawPlots(); };
+$('lock').onchange = drawMap;
+addEventListener('resize', later(() => { drawSky(); drawMap(); drawPlots(); if (S.info) drawSeeing(); }, 80));
+
+(async () => {
+  try {
+    S.setup = await get('/api/setup');
+    $('obs').replaceChildren(...S.setup.observations.map(o => new Option(o.replace('/', '  '), o)));
+    buttons('vars', [['obs', 'Intensity'], ...S.setup.variables.map(v => [v.id, v.name])], S.v, v => { S.v = v; drawMap(); });
+    buildPlots();
+    await openObservation();
+  } catch (e) { $('skybusy').hidden = true; say('skynote', e.message, true); }
+})();
+</script>
+</body>
+</html>

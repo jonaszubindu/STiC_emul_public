@@ -1,0 +1,56 @@
+# Per-machine configuration. Copy to site.yaml (git-ignored) on each
+# machine and edit. Read by cluster/ scripts; the python API takes these
+# as explicit arguments, so this file is convenience, not a dependency.
+
+# ---- CPU cluster (label inversions) ----
+cpu:
+  host: cpu-cluster.example.edu          # ssh alias
+  stic_binary: /path/to/coupled_stic/src/STiC.x
+  mpiexec: mpiexec
+  template_dir: /path/to/coupled_run
+  aux_search:
+    - /path/to/coupled_stic/input_files
+    - /path/to/coupled_stic
+  work_root: /path/to/STiC_emul_runs
+  slurm_partition: null
+  slurm_ntasks: 32
+  slurm_time: "04:00:00"
+
+# ---- GPU cluster (training + prediction) ----
+gpu:
+  host: gpu-cluster.example.edu
+  work_root: /path/to/STiC_emul_runs
+  n_gpus: 4
+
+# ---- laptop (development, small tile runs) ----
+laptop:
+  stic_binary: /path/to/coupled_stic/src/STiC.x
+  mpiexec: mpiexec
+  nproc: 8
+
+# ---- preparation package (docs/PREPARATION.md) ----
+preparation:
+  coupled_stic: /path/to/coupled_stic      # pycSTiC, tools/, chromis.py, ...
+  data_root: /path/to/resampled_data       # files of the campaign, relative to this
+  raw_root: /path/to/original/crisp
+  work_root: /path/to/preparation_output
+  products: {}                             # results that exist already, optional:
+  #  data: /path/to/data                   #   folder with <box>/<obs>_t=NNN
+  #  guess: /path/to/guess                 #   folder with <box>_<obs>_tNNN
+  #  factors_file: /path/to/factors.csv
+  #  alignment_files: {"0900_8542": /path/to/alignment.pickle}
+  torch_python: null                       # Python with PyTorch for the explorer, if it is
+                                           # not the one that has the coupled STiC modules
+  checkpoints:                             # trained networks of the campaign
+    full: /path/to/checkpoints/full
+    no6302: /path/to/checkpoints/no6302
+  cluster:                                 # for job_series.sh, check_runs.sh
+    partition: my_partition
+    time: 2-00:00:00
+    nodes: 2
+    ntasks: 768
+    stic_binary: /path/to/coupled_stic/src/STiC.x
+    shared_files: /path/with/Atoms_Molecules_Atmos_and_input_files
+    activate: |                            # commands that set up the environment
+      source ~/.bashrc
+      conda activate cstic
