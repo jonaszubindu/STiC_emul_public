@@ -1,3 +1,7 @@
+# © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+# This source code is licensed under the MIT license found in the LICENSE file
+# in the root directory of this source tree.
+
 """
 chi2 comparison: degrading a coupled run's own fine-grid synthetic
 (output_profiles) must reproduce the chi2 of STiC's out_<obs> files, i.e.

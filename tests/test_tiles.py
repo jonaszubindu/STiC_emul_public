@@ -1,3 +1,7 @@
+# © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+# This source code is licensed under the MIT license found in the LICENSE file
+# in the root directory of this source tree.
+
 """
 Verify tile extraction: the tile's degradation operators must reproduce
 the windowed full-FOV operators exactly for observed pixels whose whole

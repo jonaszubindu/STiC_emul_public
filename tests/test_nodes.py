@@ -1,3 +1,7 @@
+# © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+# This source code is licensed under the MIT license found in the LICENSE file
+# in the root directory of this source tree.
+
 """
 Node-based target representation: atmospheres built like coupled STiC
 writes them (expandAtmos: linear between nodes, linearly continued beyond

@@ -1,4 +1,8 @@
 #!/bin/bash
+# © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+# This source code is licensed under the MIT license found in the LICENSE file
+# in the root directory of this source tree.
+
 # Train the ensemble members on whatever GPUs the job was given.
 # Members are distributed round-robin over the GPUs in
 # CUDA_VISIBLE_DEVICES (set by SLURM); members on the same GPU run one

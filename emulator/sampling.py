@@ -1,3 +1,7 @@
+# © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+# This source code is licensed under the MIT license found in the LICENSE file
+# in the root directory of this source tree.
+
 """Plain-numpy mini-batch k-means and stratified draw (vendored from
 STIC_vers_2025/nn_emulator/sampling.py; no sklearn dependency)."""
 

@@ -1,3 +1,7 @@
+# © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+# This source code is licensed under the MIT license found in the LICENSE file
+# in the root directory of this source tree.
+
 """Step 4: guess models from a trained emulator.
 
     python -m preparation.guess campaign.yaml --box box1 --obs 0800 --frames 10

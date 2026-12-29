@@ -1,3 +1,7 @@
+# © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+# This source code is licensed under the MIT license found in the LICENSE file
+# in the root directory of this source tree.
+
 """
 The filter (cavity-map) shift must leave the network input: the same Sun,
 seen through two parts of the detector, has to give the same input. The

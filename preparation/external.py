@@ -1,3 +1,7 @@
+# © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+# This source code is licensed under the MIT license found in the LICENSE file
+# in the root directory of this source tree.
+
 """Modules that belong to coupled STiC and the SST tools, not to this
 repository. They are imported from the coupled_stic directory in site.yaml:
 

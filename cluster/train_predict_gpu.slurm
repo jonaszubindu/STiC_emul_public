@@ -1,4 +1,8 @@
 #!/bin/bash
+# © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+# This source code is licensed under the MIT license found in the LICENSE file
+# in the root directory of this source tree.
+
 # Train the ensemble and predict the full map (generic template).
 # Members are spread over the allocated GPUs (1 GPU: one after another).
 # Edit the lines marked EDIT, then from the repo root on the GPU cluster:

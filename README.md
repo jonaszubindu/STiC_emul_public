@@ -194,5 +194,7 @@ Where the code follows the work of others:
 
 ## License
 
+© 2026, University of Bern, Astronomical Institute, Jonas Zbinden.
+
 [MIT](LICENSE). It covers this repository, not STiC, coupled STiC or the other
 modules it uses.

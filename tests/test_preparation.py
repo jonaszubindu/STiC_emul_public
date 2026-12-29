@@ -1,3 +1,7 @@
+# © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+# This source code is licensed under the MIT license found in the LICENSE file
+# in the root directory of this source tree.
+
 """
 Preparation steps without data and without coupled STiC: campaign file, box and
 frame bookkeeping, input.cfg, the mapping of CRISP pixels, label copies.

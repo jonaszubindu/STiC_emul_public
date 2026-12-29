@@ -1,3 +1,7 @@
+# © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+# This source code is licensed under the MIT license found in the LICENSE file
+# in the root directory of this source tree.
+
 """
 Apply a trained coupled-emulator ensemble to a full run dir and write:
   predicted_atmos.nc   depth-stratified STiC model on the fine grid

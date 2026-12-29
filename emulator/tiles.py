@@ -1,3 +1,7 @@
+# © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+# This source code is licensed under the MIT license found in the LICENSE file
+# in the root directory of this source tree.
+
 """
 Cut self-contained coupled-STiC run directories for small tiles of the
 fine (model) grid — the label-generation unit of the NN emulator.

@@ -1,3 +1,7 @@
+# © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+# This source code is licensed under the MIT license found in the LICENSE file
+# in the root directory of this source tree.
+
 """
 Explorer without data: display and spectra use the same mapping of the CRISP
 pixels as the inversion input; grey scales; requests from other hosts.

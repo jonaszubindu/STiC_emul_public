@@ -1,3 +1,7 @@
+# © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+# This source code is licensed under the MIT license found in the LICENSE file
+# in the root directory of this source tree.
+
 """Step 3 (prepInv): the data to invert, one folder per box and frame.
 
     python -m preparation.prepare campaign.yaml --box box1 --obs 0800 --frames 10

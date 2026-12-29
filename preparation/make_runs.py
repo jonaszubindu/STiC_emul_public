@@ -1,3 +1,7 @@
+# © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+# This source code is licensed under the MIT license found in the LICENSE file
+# in the root directory of this source tree.
+
 """Step 5: run folders for the cluster.
 
     python -m preparation.make_runs campaign.yaml --out RUNS \\

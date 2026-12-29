@@ -1,3 +1,7 @@
+// © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+// This source code is licensed under the MIT license found in the LICENSE file
+// in the root directory of this source tree.
+
 // Ground-truth dumper for verifying the Python/torch reimplementation of
 // STiC's degradation operators. Includes the *actual* header used by the
 // coupled inversion (src/linear_transformations.hpp) and prints the sparse

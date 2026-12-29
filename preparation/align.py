@@ -1,3 +1,7 @@
+# © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+# This source code is licensed under the MIT license found in the LICENSE file
+# in the root directory of this source tree.
+
 """Step 1: align the CRISP lines to the reference file (CHROMIS Ca II K).
 
     python -m preparation.align campaign.yaml --obs 0900 --line 8542
