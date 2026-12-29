@@ -1,6 +1,10 @@
 # © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
 # This source code is licensed under the MIT license found in the LICENSE file
 # in the root directory of this source tree.
+#
+# linpol_extrap and stic_expand are ports of functions of STiC by
+# Jaime de la Cruz Rodríguez.
+# The MIT license does not extend to STiC itself, see the NOTICE file.
 
 """
 Node-based target representation: atmospheres built like coupled STiC

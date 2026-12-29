@@ -1,6 +1,10 @@
 # © 2026, University of Bern, Astronomical Institute, Jonas Zbinden
 # This source code is licensed under the MIT license found in the LICENSE file
 # in the root directory of this source tree.
+#
+# Reads and writes the file formats of STiC's Python tools (sparsetools.py) by
+# Jaime de la Cruz Rodríguez.
+# The MIT license does not extend to STiC itself, see the NOTICE file.
 
 """
 Minimal, self-contained I/O for STiC netCDF files.

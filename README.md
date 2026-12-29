@@ -185,8 +185,11 @@ If you use results of this code, please cite the work it is built on:
 Where the code follows the work of others:
 
 - `emulator/degradation.py` is a Python version of the spatial operators of
-  coupled STiC (A. Pastor Yabar, J. de la Cruz Rodríguez).
-- `emulator/stic_io.py` reads and writes the file formats of STiC's Python tools.
+  coupled STiC by Adur Pastor Yabar and Jaime de la Cruz Rodríguez.
+- `emulator/stic_io.py` reads and writes the file formats of STiC's Python tools
+  by Jaime de la Cruz Rodríguez.
+- `tests/test_filter_shift.py` and `tests/test_nodes.py` contain ports of single
+  functions of STiC (Jaime de la Cruz Rodríguez).
 - `preparation/` follows the preparation scripts used with coupled STiC and calls
   its modules for alignment, filter profiles and the solar atlas; they are
   imported, not included. `pyFPI` is available from
@@ -196,5 +199,6 @@ Where the code follows the work of others:
 
 © 2026, University of Bern, Astronomical Institute, Jonas Zbinden.
 
-[MIT](LICENSE). It covers this repository, not STiC, coupled STiC or the other
-modules it uses.
+[MIT](LICENSE). It covers this repository only and does not extend to STiC, coupled
+STiC or the other modules it uses; those stay under the terms of their authors, see
+[NOTICE](NOTICE).

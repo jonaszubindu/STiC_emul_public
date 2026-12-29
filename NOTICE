@@ -1,0 +1,21 @@
+STiC_emul
+© 2026, University of Bern, Astronomical Institute, Jonas Zbinden
+
+STiC and coupled STiC
+---------------------
+STiC is written by Jaime de la Cruz Rodríguez
+(https://github.com/jaimedelacruz/stic); its spatially coupled version by Adur
+Pastor Yabar and Jaime de la Cruz Rodríguez. Neither is part of this repository.
+The MIT license of this repository does not extend to STiC, coupled STiC or
+their Python tools: their use is a matter for their authors.
+
+These files follow their code:
+
+- emulator/degradation.py: Python version of the spatial operators of coupled
+  STiC (Adur Pastor Yabar, Jaime de la Cruz Rodríguez)
+- emulator/stic_io.py: file formats of STiC's Python tools (Jaime de la Cruz
+  Rodríguez)
+- tests/test_filter_shift.py, tests/test_nodes.py: ports of single functions of
+  STiC (Jaime de la Cruz Rodríguez)
+- preparation/: follows the preparation scripts used with coupled STiC and
+  imports its modules, which are not included
